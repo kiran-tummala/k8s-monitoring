@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Dev Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#080c10;--bg1:#0e1318;--bg2:#141a22;--bg3:#1c242e;
+  --border:#1e2d3d;--border2:#263544;
+  --text:#c9d8e8;--muted:#4d6070;--dim:#2a3a4a;
+  --green:#00e676;--amber:#ffab40;--red:#ff5252;--blue:#40c4ff;--purple:#ce93d8;
+  --teal:#26c6da;--pink:#f48fb1;
+  --font-mono:'IBM Plex Mono',monospace;
+  --font-sans:'IBM Plex Sans',sans-serif;
+  --gcp:#4285f4;--aws:#ff9900;--pcf:#00bcd4;
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-mono);font-size:13px;overflow:hidden;}
+
+/* ── Layout ── */
+.shell{display:flex;flex-direction:column;height:100vh;}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:0 24px;height:48px;background:var(--bg1);border-bottom:1px solid var(--border);flex-shrink:0;}
+.logo{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--text);}
+.logo-mark{width:24px;height:24px;border:1.5px solid var(--blue);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--blue);}
+.topbar-right{display:flex;align-items:center;gap:16px;}
+.user-pill{display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:4px 12px 4px 6px;font-size:11px;color:var(--muted);}
+.avatar{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#40c4ff,#ce93d8);display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;color:#000;}
+.body{display:flex;flex:1;overflow:hidden;}
+.sidebar{width:56px;background:var(--bg1);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:16px 0;gap:8px;flex-shrink:0;}
+.s-icon{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);font-size:15px;transition:all .15s;}
+.s-icon:hover,.s-icon.active{background:var(--bg3);color:var(--text);}
+.s-icon.active{border-left:2px solid var(--blue);border-radius:0 8px 8px 0;margin-left:-1px;}
+.main{flex:1;overflow-y:auto;display:flex;flex-direction:column;}
+
+/* ── Screens ── */
+.screen{display:none;flex-direction:column;height:100%;}
+.screen.active{display:flex;}
+
+/* ── Project select screen ── */
+.proj-header{padding:28px 32px 20px;border-bottom:1px solid var(--border);}
+.proj-header h1{font-family:var(--font-sans);font-size:20px;font-weight:500;color:var(--text);margin-bottom:4px;}
+.proj-header p{font-size:11px;color:var(--muted);}
+.proj-search{display:flex;align-items:center;gap:10px;padding:16px 32px;border-bottom:1px solid var(--border);}
+.proj-search input{flex:1;background:var(--bg2);border:1px solid var(--border);color:var(--text);padding:7px 12px;border-radius:6px;font-family:var(--font-mono);font-size:12px;outline:none;max-width:360px;}
+.proj-search input:focus{border-color:var(--blue);}
+.proj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;padding:20px 32px;overflow-y:auto;}
+.proj-card{background:var(--bg1);border:1px solid var(--border);border-radius:10px;padding:18px 20px;cursor:pointer;transition:all .2s;position:relative;overflow:hidden;}
+.proj-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;opacity:0;transition:opacity .2s;}
+.proj-card.gcp::before{background:var(--gcp);}
+.proj-card.aws::before{background:var(--aws);}
+.proj-card.pcf::before{background:var(--pcf);}
+.proj-card:hover{border-color:var(--border2);background:var(--bg2);}
+.proj-card:hover::before{opacity:1;}
+.proj-card-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px;}
+.proj-name{font-family:var(--font-sans);font-size:15px;font-weight:500;color:var(--text);}
+.proj-sub{font-size:10px;color:var(--muted);margin-top:2px;}
+.cloud-dot{width:8px;height:8px;border-radius:50%;}
+.cloud-dot.gcp{background:var(--gcp);}
+.cloud-dot.aws{background:var(--aws);}
+.cloud-dot.pcf{background:var(--pcf);}
+.proj-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.pstat{background:var(--bg2);border-radius:6px;padding:8px 10px;}
+.pstat-label{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px;}
+.pstat-val{font-size:16px;font-weight:500;}
+.pstat-val.ok{color:var(--green);}
+.pstat-val.warn{color:var(--amber);}
+.pstat-val.err{color:var(--red);}
+.health-bar{height:2px;background:var(--bg3);border-radius:1px;margin-top:14px;overflow:hidden;}
+.health-fill{height:100%;border-radius:1px;transition:width .6s ease;}
+
+/* ── Project detail screen ── */
+.detail-header{padding:20px 28px 0;border-bottom:1px solid var(--border);flex-shrink:0;}
+.back-btn{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);cursor:pointer;margin-bottom:12px;}
+.back-btn:hover{color:var(--text);}
+.detail-title-row{display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap;}
+.detail-title{font-family:var(--font-sans);font-size:18px;font-weight:500;}
+.cloud-badge{font-size:10px;padding:2px 8px;border-radius:3px;font-weight:500;}
+.cb-gcp{background:#4285f418;color:var(--gcp);border:1px solid #4285f440;}
+.cb-aws{background:#ff990018;color:var(--aws);border:1px solid #ff990040;}
+.cb-pcf{background:#00bcd418;color:var(--pcf);border:1px solid #00bcd440;}
+.tab-row{display:flex;gap:0;border-bottom:none;}
+.tab{font-size:12px;padding:8px 18px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;transition:all .15s;}
+.tab:hover{color:var(--text);}
+.tab.active{color:var(--blue);border-bottom-color:var(--blue);}
+.detail-body{flex:1;overflow-y:auto;padding:24px 28px;}
+
+/* ── Summary strip ── */
+.summary-row{display:flex;gap:10px;margin-bottom:24px;flex-wrap:wrap;}
+.scard{background:var(--bg1);border:1px solid var(--border);border-radius:8px;padding:12px 16px;flex:1;min-width:110px;}
+.scard-label{font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:5px;}
+.scard-val{font-size:22px;font-weight:500;}
+.scard-val.ok{color:var(--green);}
+.scard-val.warn{color:var(--amber);}
+.scard-val.err{color:var(--red);}
+.scard-sub{font-size:10px;color:var(--muted);margin-top:2px;}
+
+/* ── Workloads table ── */
+.section-title{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;gap:8px;}
+.section-title::after{content:'';flex:1;height:1px;background:var(--border);}
+.tbl-wrap{background:var(--bg1);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:24px;}
+table{width:100%;border-collapse:collapse;}
+th{text-align:left;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:10px 14px;border-bottom:1px solid var(--border);font-weight:400;}
+td{padding:11px 14px;border-bottom:1px solid var(--border);vertical-align:middle;}
+tr:last-child td{border-bottom:none;}
+tr:hover td{background:var(--bg2);}
+
+/* ── Badges ── */
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;padding:2px 8px;border-radius:4px;font-weight:500;}
+.b-ok{background:#00e67614;color:var(--green);border:1px solid #00e67630;}
+.b-warn{background:#ffab4014;color:var(--amber);border:1px solid #ffab4030;}
+.b-err{background:#ff525214;color:var(--red);border:1px solid #ff525230;}
+.b-info{background:#40c4ff14;color:var(--blue);border:1px solid #40c4ff30;}
+.b-purple{background:#ce93d814;color:var(--purple);border:1px solid #ce93d830;}
+.b-muted{background:var(--bg2);color:var(--muted);border:1px solid var(--border);}
+.badge-dot{width:5px;height:5px;border-radius:50%;background:currentColor;}
+
+/* ── Version chip ── */
+.ver-chip{font-family:var(--font-mono);font-size:11px;background:var(--bg2);border:1px solid var(--border2);border-radius:4px;padding:2px 8px;color:var(--purple);}
+
+/* ── Restart count ── */
+.rst-ok{color:var(--muted);}
+.rst-mid{color:var(--amber);}
+.rst-high{color:var(--red);font-weight:600;}
+
+/* ── Pod mini-bars ── */
+.pod-bar{display:flex;gap:3px;align-items:center;}
+.pod-pip{width:8px;height:8px;border-radius:2px;}
+.pod-pip.run{background:var(--green);}
+.pod-pip.pend{background:var(--amber);}
+.pod-pip.fail{background:var(--red);}
+.pod-count{font-size:11px;color:var(--muted);margin-left:4px;}
+
+/* ── Cron grid ── */
+.cron-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-bottom:24px;}
+.cron-card{background:var(--bg1);border:1px solid var(--border);border-radius:8px;padding:14px 16px;}
+.cron-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:10px;}
+.cron-name{font-size:12px;font-weight:500;color:var(--text);}
+.cron-ns{font-size:10px;color:var(--muted);margin-top:2px;}
+.cron-rows{display:flex;flex-direction:column;gap:6px;}
+.cron-row{display:flex;justify-content:space-between;align-items:center;}
+.cron-row-label{font-size:10px;color:var(--muted);}
+.cron-row-val{font-size:11px;color:var(--text);}
+.cron-hist{display:flex;gap:3px;margin-top:10px;}
+.hist-pip{width:12px;height:18px;border-radius:2px;flex-shrink:0;}
+.hist-pip.s{background:#00e67640;}
+.hist-pip.s.latest{background:var(--green);}
+.hist-pip.f{background:#ff525240;}
+.hist-pip.f.latest{background:var(--red);}
+.hist-pip.r{background:#40c4ff40;}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:4px;height:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+
+/* ── Animations ── */
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.proj-card{animation:fadeUp .3s ease both;}
+.proj-card:nth-child(1){animation-delay:.04s}
+.proj-card:nth-child(2){animation-delay:.08s}
+.proj-card:nth-child(3){animation-delay:.12s}
+.proj-card:nth-child(4){animation-delay:.16s}
+.proj-card:nth-child(5){animation-delay:.2s}
+.proj-card:nth-child(6){animation-delay:.24s}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.detail-body>*{animation:fadeUp .25s ease both;}
+
+/* ── Pulse ── */
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s ease infinite;}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- Top bar -->
+  <div class="topbar">
+    <div class="logo">
+      <div class="logo-mark">K8</div>
+      DevConsole
+    </div>
+    <div class="topbar-right">
+      <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)">
+        <span class="live-dot"></span> live
+      </div>
+      <div class="user-pill">
+        <div class="avatar">JD</div>
+        <span>john.doe@company.com</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="body">
+    <!-- Sidebar icons -->
+    <div class="sidebar">
+      <div class="s-icon active" title="Projects">⊞</div>
+      <div class="s-icon" title="All Workloads">◎</div>
+      <div class="s-icon" title="CronJobs">⏱</div>
+      <div style="flex:1"></div>
+      <div class="s-icon" title="Settings">⚙</div>
+    </div>
+
+    <div class="main">
+
+      <!-- ── Screen 1: Project Selection ── -->
+      <div class="screen active" id="screen-projects">
+        <div class="proj-header">
+          <h1>Select a project</h1>
+          <p>Choose a project to inspect workloads, pod health, code versions and cronjob runs</p>
+        </div>
+        <div class="proj-search">
+          <input type="text" id="proj-search-input" placeholder="Search projects…" oninput="filterProjects(this.value)"/>
+          <span style="font-size:11px;color:var(--muted)" id="proj-count"></span>
+        </div>
+        <div class="proj-grid" id="proj-grid"></div>
+      </div>
+
+      <!-- ── Screen 2: Project Detail ── -->
+      <div class="screen" id="screen-detail">
+        <div class="detail-header">
+          <div class="back-btn" onclick="goBack()">← all projects</div>
+          <div class="detail-title-row">
+            <span class="detail-title" id="detail-title"></span>
+            <span class="cloud-badge" id="detail-cloud-badge"></span>
+            <span style="font-size:11px;color:var(--muted)" id="detail-cluster"></span>
+          </div>
+          <div class="tab-row">
+            <div class="tab active" onclick="setTab('workloads',this)">Workloads</div>
+            <div class="tab" onclick="setTab('pods',this)">Pods</div>
+            <div class="tab" onclick="setTab('crons',this)">CronJobs</div>
+          </div>
+        </div>
+        <div class="detail-body" id="detail-body"></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+const PROJECTS = [
+  {
+    id:'gcp-prod', name:'Production', cloud:'gcp', cluster:'gke-prod-us-central1', region:'us-central1',
+    workloads:[
+      {name:'api-gateway',     version:'v3.14.2', pods:3, podsReady:3, podsFail:0, restarts:0,  cpu:'210m', mem:'184Mi', lastDeploy:'2h ago'},
+      {name:'frontend-app',   version:'v2.9.1',  pods:2, podsReady:2, podsFail:0, restarts:1,  cpu:'88m',  mem:'96Mi',  lastDeploy:'14m ago'},
+      {name:'worker-service', version:'v1.4.5',  pods:4, podsReady:3, podsFail:1, restarts:4,  cpu:'340m', mem:'256Mi', lastDeploy:'1h ago'},
+      {name:'payment-svc',    version:'v4.2.0',  pods:2, podsReady:2, podsFail:0, restarts:0,  cpu:'120m', mem:'128Mi', lastDeploy:'3h ago'},
+      {name:'auth-service',   version:'v2.1.3',  pods:2, podsReady:2, podsFail:0, restarts:0,  cpu:'95m',  mem:'112Mi', lastDeploy:'1d ago'},
+    ],
+    crons:[
+      {name:'db-backup',        ns:'production', schedule:'0 2 * * *',    lastRun:'6h ago',  nextRun:'18h', duration:'3m 12s', history:['s','s','s','s','s','s','s','s','s','s']},
+      {name:'report-generator', ns:'production', schedule:'0 8 * * 1-5',  lastRun:'2h ago',  nextRun:'22h', duration:'1m 44s', history:['s','s','s','f','s','s','s','s','s','s']},
+      {name:'cache-warmup',     ns:'production', schedule:'*/15 * * * *', lastRun:'4m ago',  nextRun:'11m', duration:'8s',     history:['s','s','s','s','s','s','s','s','s','s']},
+      {name:'metrics-export',   ns:'monitoring', schedule:'*/5 * * * *',  lastRun:'1m ago',  nextRun:'4m',  duration:'—',      history:['s','s','f','f','s','s','s','f','s','f']},
+    ],
+  },
+  {
+    id:'gcp-staging', name:'Staging', cloud:'gcp', cluster:'gke-staging-us-east1', region:'us-east1',
+    workloads:[
+      {name:'api-gateway',     version:'v3.15.0-rc1', pods:1, podsReady:1, podsFail:0, restarts:0, cpu:'80m',  mem:'96Mi',  lastDeploy:'30m ago'},
+      {name:'frontend-app',   version:'v2.10.0-rc2', pods:1, podsReady:1, podsFail:0, restarts:2, cpu:'42m',  mem:'64Mi',  lastDeploy:'45m ago'},
+      {name:'worker-service', version:'v1.5.0-rc1',  pods:1, podsReady:0, podsFail:1, restarts:8, cpu:'—',    mem:'—',     lastDeploy:'1h ago'},
+    ],
+    crons:[
+      {name:'db-backup',   ns:'staging', schedule:'0 3 * * *',    lastRun:'9h ago', nextRun:'15h', duration:'2m 44s', history:['s','s','s','s','s','s','s','s','s','s']},
+      {name:'smoke-tests', ns:'staging', schedule:'*/30 * * * *', lastRun:'12m ago',nextRun:'18m', duration:'45s',   history:['s','f','s','s','f','s','s','s','f','s']},
+    ],
+  },
+  {
+    id:'aws-prod', name:'AWS Production', cloud:'aws', cluster:'eks-prod-us-east-1', region:'us-east-1',
+    workloads:[
+      {name:'data-pipeline',  version:'v2.3.1', pods:5, podsReady:5, podsFail:0, restarts:0,  cpu:'1.2c',  mem:'512Mi', lastDeploy:'4h ago'},
+      {name:'ml-inference',   version:'v1.8.0', pods:3, podsReady:3, podsFail:0, restarts:0,  cpu:'2.4c',  mem:'2Gi',   lastDeploy:'2d ago'},
+      {name:'event-consumer', version:'v3.0.2', pods:4, podsReady:4, podsFail:0, restarts:1,  cpu:'420m',  mem:'384Mi', lastDeploy:'6h ago'},
+    ],
+    crons:[
+      {name:'model-retrain',    ns:'ml',       schedule:'0 0 * * 0',    lastRun:'2d ago', nextRun:'5d', duration:'1h 22m', history:['s','s','s','s','s']},
+      {name:'data-export',      ns:'analytics',schedule:'0 6 * * *',    lastRun:'18h ago',nextRun:'6h', duration:'8m 3s',  history:['s','s','s','s','s','s','s','s','s','s']},
+      {name:'cleanup-job',      ns:'default',  schedule:'0 1 * * *',    lastRun:'23h ago',nextRun:'1h', duration:'1m 12s', history:['s','s','s','f','s','s','s','s','s','s']},
+    ],
+  },
+  {
+    id:'aws-eu', name:'AWS EU', cloud:'aws', cluster:'eks-eu-west-1', region:'eu-west-1',
+    workloads:[
+      {name:'api-gateway',    version:'v3.14.1', pods:2, podsReady:2, podsFail:0, restarts:0, cpu:'180m', mem:'160Mi', lastDeploy:'1d ago'},
+      {name:'frontend-app',  version:'v2.9.0',  pods:2, podsReady:2, podsFail:0, restarts:0, cpu:'76m',  mem:'88Mi',  lastDeploy:'1d ago'},
+    ],
+    crons:[
+      {name:'db-backup',  ns:'production', schedule:'0 2 * * *', lastRun:'8h ago', nextRun:'16h', duration:'2m 58s', history:['s','s','s','s','s','s','s','s','s','s']},
+    ],
+  },
+  {
+    id:'pcf-prod', name:'PCF Production', cloud:'pcf', cluster:'tkg-prod-cluster', region:'on-prem',
+    workloads:[
+      {name:'legacy-api',   version:'v1.9.4', pods:3, podsReady:3, podsFail:0, restarts:0, cpu:'240m', mem:'320Mi', lastDeploy:'1w ago'},
+      {name:'batch-runner', version:'v2.1.0', pods:2, podsReady:2, podsFail:0, restarts:2, cpu:'180m', mem:'256Mi', lastDeploy:'3d ago'},
+    ],
+    crons:[
+      {name:'nightly-sync', ns:'default', schedule:'0 1 * * *', lastRun:'23h ago', nextRun:'1h',  duration:'14m 22s', history:['s','s','s','s','f','s','s','s','s','s']},
+      {name:'report-send',  ns:'default', schedule:'0 7 * * 1', lastRun:'3d ago',  nextRun:'4d',  duration:'3m 44s',  history:['s','s','s','s','s']},
+    ],
+  },
+  {
+    id:'gcp-analytics', name:'Analytics', cloud:'gcp', cluster:'gke-analytics-eu-west', region:'europe-west1',
+    workloads:[
+      {name:'spark-driver',  version:'v3.5.0', pods:1, podsReady:1, podsFail:0, restarts:0, cpu:'800m', mem:'2Gi',   lastDeploy:'5h ago'},
+      {name:'kafka-consumer',version:'v2.8.1', pods:6, podsReady:6, podsFail:0, restarts:0, cpu:'480m', mem:'768Mi', lastDeploy:'2h ago'},
+    ],
+    crons:[
+      {name:'daily-aggregate',  ns:'analytics', schedule:'0 0 * * *',   lastRun:'24h ago', nextRun:'now', duration:'22m 4s', history:['s','s','s','s','s','s','s','s','s','s']},
+      {name:'hourly-stats',     ns:'analytics', schedule:'0 * * * *',   lastRun:'48m ago', nextRun:'12m', duration:'1m 8s',  history:['s','s','s','s','s','f','s','s','s','s']},
+    ],
+  },
+];
+
+let currentProj = null;
+let currentTab  = 'workloads';
+
+// ── Render project cards ──────────────────────────────────────────────────────
+function renderProjects(filter=''){
+  const grid  = document.getElementById('proj-grid');
+  const count = document.getElementById('proj-count');
+  const q     = filter.toLowerCase();
+  const list  = PROJECTS.filter(p => !q || p.name.toLowerCase().includes(q) || p.cluster.includes(q) || p.cloud.includes(q));
+  count.textContent = `${list.length} project${list.length!==1?'s':''}`;
+
+  grid.innerHTML = list.map(p => {
+    const totalPods  = p.workloads.reduce((a,w)=>a+w.pods,0);
+    const runPods    = p.workloads.reduce((a,w)=>a+w.podsReady,0);
+    const totalRst   = p.workloads.reduce((a,w)=>a+w.restarts,0);
+    const failedCron = p.crons.filter(c=>{
+      const last = c.history[c.history.length-1];
+      return last==='f';
+    }).length;
+    const health = Math.round(((runPods/Math.max(totalPods,1))*0.6 + (totalRst===0?1:Math.max(0,1-totalRst/20))*0.4)*100);
+    const healthColor = health>=90?'var(--green)':health>=70?'var(--amber)':'var(--red)';
+    const rstClass    = totalRst===0?'ok':totalRst<5?'warn':'err';
+
+    return `
+    <div class="proj-card ${p.cloud}" onclick="openProject('${p.id}')">
+      <div class="proj-card-top">
+        <div>
+          <div class="proj-name">${p.name}</div>
+          <div class="proj-sub">${p.cluster} &middot; ${p.region}</div>
+        </div>
+        <div class="cloud-dot ${p.cloud}"></div>
+      </div>
+      <div class="proj-stats">
+        <div class="pstat">
+          <div class="pstat-label">pods</div>
+          <div class="pstat-val ${runPods<totalPods?'warn':'ok'}">${runPods}<span style="font-size:11px;color:var(--muted)">/${totalPods}</span></div>
+        </div>
+        <div class="pstat">
+          <div class="pstat-label">restarts</div>
+          <div class="pstat-val ${rstClass}">${totalRst}</div>
+        </div>
+        <div class="pstat">
+          <div class="pstat-label">cron fails</div>
+          <div class="pstat-val ${failedCron>0?'err':'ok'}">${failedCron}</div>
+        </div>
+      </div>
+      <div class="health-bar"><div class="health-fill" style="width:${health}%;background:${healthColor}"></div></div>
+    </div>`;
+  }).join('');
+}
+
+function filterProjects(q){ renderProjects(q); }
+
+// ── Open project ──────────────────────────────────────────────────────────────
+function openProject(id){
+  currentProj = PROJECTS.find(p=>p.id===id);
+  if(!currentProj) return;
+
+  document.getElementById('screen-projects').classList.remove('active');
+  document.getElementById('screen-detail').classList.add('active');
+  document.getElementById('detail-title').textContent = currentProj.name;
+
+  const cbadge = document.getElementById('detail-cloud-badge');
+  cbadge.textContent = currentProj.cloud.toUpperCase();
+  cbadge.className   = `cloud-badge cb-${currentProj.cloud}`;
+  document.getElementById('detail-cluster').textContent = `${currentProj.cluster} · ${currentProj.region}`;
+
+  // Reset to workloads tab
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab')[0].classList.add('active');
+  currentTab = 'workloads';
+  renderDetailBody();
+}
+
+function goBack(){
+  document.getElementById('screen-detail').classList.remove('active');
+  document.getElementById('screen-projects').classList.add('active');
+}
+
+function setTab(tab, el){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  currentTab = tab;
+  renderDetailBody();
+}
+
+// ── Render detail body ────────────────────────────────────────────────────────
+function renderDetailBody(){
+  if(!currentProj) return;
+  const body = document.getElementById('detail-body');
+
+  if(currentTab==='workloads') body.innerHTML = renderWorkloads();
+  else if(currentTab==='pods')  body.innerHTML = renderPods();
+  else if(currentTab==='crons') body.innerHTML = renderCrons();
+}
+
+function renderWorkloads(){
+  const p = currentProj;
+  const totalPods  = p.workloads.reduce((a,w)=>a+w.pods,0);
+  const runPods    = p.workloads.reduce((a,w)=>a+w.podsReady,0);
+  const totalRst   = p.workloads.reduce((a,w)=>a+w.restarts,0);
+  const svcs       = p.workloads.length;
+  const cronFails  = p.crons.filter(c=>c.history[c.history.length-1]==='f').length;
+
+  const summary = `
+    <div class="summary-row">
+      <div class="scard"><div class="scard-label">Services</div><div class="scard-val">${svcs}</div><div class="scard-sub">deployed</div></div>
+      <div class="scard"><div class="scard-label">Pods running</div><div class="scard-val ${runPods<totalPods?'warn':'ok'}">${runPods}/${totalPods}</div><div class="scard-sub">across all workloads</div></div>
+      <div class="scard"><div class="scard-label">Total restarts</div><div class="scard-val ${totalRst===0?'ok':totalRst<5?'warn':'err'}">${totalRst}</div><div class="scard-sub">since last deploy</div></div>
+      <div class="scard"><div class="scard-label">Cron failures</div><div class="scard-val ${cronFails>0?'err':'ok'}">${cronFails}</div><div class="scard-sub">last run</div></div>
+    </div>`;
+
+  const rows = p.workloads.map(w=>{
+    const podPips = [
+      ...Array(w.podsReady).fill('<div class="pod-pip run"></div>'),
+      ...Array(w.podsFail).fill('<div class="pod-pip fail"></div>'),
+      ...Array(Math.max(0,w.pods-w.podsReady-w.podsFail)).fill('<div class="pod-pip pend"></div>'),
+    ].join('');
+    const rstClass = w.restarts===0?'rst-ok':w.restarts<3?'rst-mid':'rst-high';
+    const status   = w.podsFail>0?'b-err':w.podsReady<w.pods?'b-warn':'b-ok';
+    const statusTxt= w.podsFail>0?'degraded':w.podsReady<w.pods?'partial':'healthy';
+    return `<tr>
+      <td style="font-weight:500;color:var(--text)">${w.name}</td>
+      <td><span class="ver-chip">${w.version}</span></td>
+      <td><span class="badge ${status}"><span class="badge-dot"></span>${statusTxt}</span></td>
+      <td>
+        <div class="pod-bar">${podPips}<span class="pod-count">${w.podsReady}/${w.pods}</span></div>
+      </td>
+      <td class="${rstClass}">${w.restarts===0?'—':w.restarts}</td>
+      <td style="color:var(--muted);font-size:11px">${w.cpu}</td>
+      <td style="color:var(--muted);font-size:11px">${w.mem}</td>
+      <td style="color:var(--muted);font-size:11px">${w.lastDeploy}</td>
+    </tr>`;
+  }).join('');
+
+  return summary + `
+    <div class="section-title">Workloads</div>
+    <div class="tbl-wrap"><table>
+      <thead><tr>
+        <th>Service</th><th>Version</th><th>Status</th>
+        <th>Pods</th><th>Restarts</th><th>CPU</th><th>Memory</th><th>Last deploy</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
+}
+
+function renderPods(){
+  const p = currentProj;
+  const allPods = [];
+  p.workloads.forEach(w=>{
+    for(let i=0;i<w.pods;i++){
+      const suffix = Math.random().toString(36).slice(2,7);
+      const ok = i < w.podsReady;
+      const restarts = ok ? (i===0?w.restarts:0) : w.restarts;
+      allPods.push({
+        name:`${w.name}-${Math.random().toString(36).slice(2,9)}-${suffix}`,
+        service:w.name, version:w.version,
+        status: !ok?'Pending':'Running',
+        ready: ok?'1/1':'0/1',
+        restarts,
+        age: w.lastDeploy,
+        node:`node-${(i%3)+1}`,
+      });
+    }
+  });
+
+  const rows = allPods.map(pod=>{
+    const stClass = pod.status==='Running'?'b-ok':pod.status==='Pending'?'b-warn':'b-err';
+    const rstClass= pod.restarts===0?'rst-ok':pod.restarts<3?'rst-mid':'rst-high';
+    return `<tr>
+      <td style="font-size:11px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono)">${pod.name}</td>
+      <td style="color:var(--muted);font-size:11px">${pod.service}</td>
+      <td><span class="ver-chip">${pod.version}</span></td>
+      <td><span class="badge ${stClass}"><span class="badge-dot"></span>${pod.status}</span></td>
+      <td style="color:var(--muted);font-size:11px">${pod.ready}</td>
+      <td class="${rstClass}">${pod.restarts===0?'—':pod.restarts}</td>
+      <td style="color:var(--muted);font-size:11px">${pod.age}</td>
+      <td style="color:var(--muted);font-size:11px;max-width:120px;overflow:hidden;text-overflow:ellipsis">${pod.node}</td>
+    </tr>`;
+  }).join('');
+
+  const runCount  = allPods.filter(p=>p.status==='Running').length;
+  const rstTotal  = allPods.reduce((a,p)=>a+p.restarts,0);
+
+  return `
+    <div class="summary-row">
+      <div class="scard"><div class="scard-label">Total pods</div><div class="scard-val">${allPods.length}</div></div>
+      <div class="scard"><div class="scard-label">Running</div><div class="scard-val ok">${runCount}</div></div>
+      <div class="scard"><div class="scard-label">Not ready</div><div class="scard-val ${allPods.length-runCount>0?'warn':'ok'}">${allPods.length-runCount}</div></div>
+      <div class="scard"><div class="scard-label">Total restarts</div><div class="scard-val ${rstTotal>0?'warn':'ok'}">${rstTotal}</div></div>
+    </div>
+    <div class="section-title">All pods</div>
+    <div class="tbl-wrap"><table>
+      <thead><tr>
+        <th>Pod name</th><th>Service</th><th>Code version</th>
+        <th>Status</th><th>Ready</th><th>Restarts</th><th>Age</th><th>Node</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
+}
+
+function renderCrons(){
+  const p = currentProj;
+  const allSucceeded = p.crons.filter(c=>c.history[c.history.length-1]==='s').length;
+  const allFailed    = p.crons.filter(c=>c.history[c.history.length-1]==='f').length;
+
+  const cards = p.crons.map(c=>{
+    const last    = c.history[c.history.length-1];
+    const stClass = last==='s'?'b-ok':last==='f'?'b-err':'b-info';
+    const stTxt   = last==='s'?'succeeded':last==='f'?'failed':'running';
+    const histHtml= c.history.map((h,i)=>{
+      const isLatest = i===c.history.length-1;
+      return `<div class="hist-pip ${h}${isLatest?' latest':''}" title="${h==='s'?'succeeded':h==='f'?'failed':'running'}"></div>`;
+    }).join('');
+    return `
+    <div class="cron-card">
+      <div class="cron-top">
+        <div>
+          <div class="cron-name">${c.name}</div>
+          <div class="cron-ns">${c.ns}</div>
+        </div>
+        <span class="badge ${stClass}"><span class="badge-dot"></span>${stTxt}</span>
+      </div>
+      <div class="cron-rows">
+        <div class="cron-row"><span class="cron-row-label">Schedule</span><span class="cron-row-val" style="font-size:10px;color:var(--muted)">${c.schedule}</span></div>
+        <div class="cron-row"><span class="cron-row-label">Last run</span><span class="cron-row-val">${c.lastRun}</span></div>
+        <div class="cron-row"><span class="cron-row-label">Next run</span><span class="cron-row-val">in ${c.nextRun}</span></div>
+        <div class="cron-row"><span class="cron-row-label">Duration</span><span class="cron-row-val">${c.duration}</span></div>
+      </div>
+      <div class="cron-hist">${histHtml}</div>
+    </div>`;
+  }).join('');
+
+  return `
+    <div class="summary-row">
+      <div class="scard"><div class="scard-label">CronJobs</div><div class="scard-val">${p.crons.length}</div></div>
+      <div class="scard"><div class="scard-label">Last run ok</div><div class="scard-val ok">${allSucceeded}</div></div>
+      <div class="scard"><div class="scard-label">Last run failed</div><div class="scard-val ${allFailed>0?'err':'ok'}">${allFailed}</div></div>
+    </div>
+    <div class="section-title">CronJob runs</div>
+    <div class="cron-grid">${cards}</div>`;
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+renderProjects();
+</script>
+</body>
+</html>

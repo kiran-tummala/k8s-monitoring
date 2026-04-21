@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "k8s-helm-dashboard.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "k8s-helm-dashboard.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels: {{- include "k8s-helm-dashboard.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "k8s-helm-dashboard.selectorLabels" . | nindent 8 }}
+      annotations:
+        # Re-roll pods whenever projects.yaml changes
+        checksum/projects: {{ .Values.projects | sha256sum }}
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+        - name: frontend-copy
+          image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+          command: ["/bin/sh","-c"]
+          args:
+            - |
+              cp /app/static/index.html /frontend/index.html
+              echo "<script>window.API_BASE='{{ .Values.frontend.apiBase }}';</script>" >> /frontend/index.html
+          volumeMounts:
+            - name: frontend-vol
+              mountPath: /frontend
+      containers:
+        - name: backend
+          image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: api
+              containerPort: 8000
+          env:
+            - name: CORS_ORIGINS
+              value: {{ .Values.corsOrigins | quote }}
+          volumeMounts:
+            # Mount projects.yaml from ConfigMap — override the default bundled in the image
+            - name: projects-config
+              mountPath: /app/projects.yaml
+              subPath: projects.yaml
+          livenessProbe:
+            httpGet: { path: {{ .Values.livenessProbe.path }}, port: api }
+            initialDelaySeconds: {{ .Values.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
+          readinessProbe:
+            httpGet: { path: {{ .Values.readinessProbe.path }}, port: api }
+            initialDelaySeconds: {{ .Values.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
+          resources: {{- toYaml .Values.resources.backend | nindent 12 }}
+
+        {{- if .Values.frontend.enabled }}
+        - name: frontend
+          image: {{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.frontend.port }}
+          volumeMounts:
+            - name: frontend-vol
+              mountPath: /usr/share/nginx/html
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d
+          resources: {{- toYaml .Values.resources.frontend | nindent 12 }}
+        {{- end }}
+
+      volumes:
+        - name: frontend-vol
+          emptyDir: {}
+        - name: nginx-config
+          configMap:
+            name: {{ include "k8s-helm-dashboard.fullname" . }}-nginx
+        # projects.yaml — edit values.yaml to add/remove projects, then helm upgrade
+        - name: projects-config
+          configMap:
+            name: {{ include "k8s-helm-dashboard.fullname" . }}-projects

@@ -1,0 +1,107 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# projects.yaml  (v3.3 — adds Azure/AKS support alongside GCP, AWS, PCF)
+# ──────────────────────────────────────────────────────────────────────────────
+
+alerts:
+  enabled: true
+  poll_interval_seconds: 60
+  min_total_restarts: 1
+  ignore_namespaces:
+    - kube-system
+    - kube-public
+    - gmp-system
+    - azure-system
+  teams_webhook_url: "https://outlook.office.com/webhook/YOUR-WEBHOOK-URL"
+  email_recipients:
+    - monitoring-team@yourcompany.com
+  smtp:
+    host: smtp.gmail.com
+    port: 587
+    use_tls: true
+    from_address: "k8s-dashboard@yourcompany.com"
+    username: "k8s-dashboard@yourcompany.com"
+    password_env: "SMTP_PASSWORD"
+
+projects:
+
+  # ── GCP / GKE ─────────────────────────────────────────────────────────────
+  - id: gcp-autopilot-prod
+    display_name: "GCP Production (Autopilot)"
+    cloud: gcp
+    gke_mode: autopilot
+    region: us-central1
+    cluster_name: gke-autopilot-prod
+    gcp_project: your-gcp-prod-project
+    auth: { method: workload_identity }
+    default: true
+
+  # ── AWS / EKS ─────────────────────────────────────────────────────────────
+  - id: aws-prod
+    display_name: "AWS Production"
+    cloud: aws
+    region: us-east-1
+    cluster_name: eks-prod-cluster
+    aws_account_id: "123456789012"
+    auth:
+      method: irsa
+      role_arn: arn:aws:iam::123456789012:role/k8s-dashboard-role
+
+  # ── Azure / AKS ───────────────────────────────────────────────────────────
+  - id: azure-prod
+    display_name: "Azure Production"
+    cloud: azure
+    region: eastus
+    cluster_name: aks-prod-cluster
+    azure_subscription_id: "12345678-1234-1234-1234-123456789012"
+    azure_tenant_id: "87654321-4321-4321-4321-210987654321"
+    resource_group: rg-prod-us
+    auth:
+      method: workload_identity          # AKS Workload Identity (recommended)
+
+  - id: azure-staging
+    display_name: "Azure Staging"
+    cloud: azure
+    region: westeurope
+    cluster_name: aks-staging-cluster
+    azure_subscription_id: "12345678-1234-1234-1234-123456789012"
+    azure_tenant_id: "87654321-4321-4321-4321-210987654321"
+    resource_group: rg-staging-eu
+    auth:
+      method: managed_identity
+      managed_identity_client_id: "abcdef12-3456-7890-abcd-ef1234567890"
+
+  - id: azure-dev
+    display_name: "Azure Dev (Service Principal)"
+    cloud: azure
+    region: centralus
+    cluster_name: aks-dev-cluster
+    azure_subscription_id: "12345678-1234-1234-1234-123456789012"
+    azure_tenant_id: "87654321-4321-4321-4321-210987654321"
+    resource_group: rg-dev-us
+    auth:
+      method: service_principal
+      azure_client_id: "11111111-2222-3333-4444-555555555555"
+      azure_client_secret_env: "AZURE_CLIENT_SECRET"
+
+  # ── PCF / TKG ─────────────────────────────────────────────────────────────
+  - id: pcf-prod
+    display_name: "PCF TKG Production"
+    cloud: pcf
+    pcf_type: tkg
+    cluster_name: tkg-prod-cluster
+    auth:
+      method: uaa_kubeconfig
+      kubeconfig_context: tkg-prod-cluster
+
+  # ── PCF / CF ──────────────────────────────────────────────────────────────
+  - id: pcf-cf
+    display_name: "PCF CF Apps"
+    cloud: pcf
+    pcf_type: cf
+    cf_api_endpoint: https://api.sys.yourpcf.example.com
+    cf_org: my-org
+    cf_space: production
+    auth:
+      method: cf_client_credentials
+      cf_client_id: k8s-dashboard-client
+      cf_client_secret_env: CF_CLIENT_SECRET

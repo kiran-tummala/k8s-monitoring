@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>K8s Multi-Cloud Dashboard</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg0:#080c10;--bg1:#0e1318;--bg2:#141a22;--bg3:#1c242e;
+  --border:#1e2d3d;--border2:#263544;
+  --text:#c9d8e8;--muted:#4d6070;
+  --green:#00e676;--amber:#ffab40;--red:#ff5252;--blue:#40c4ff;--purple:#ce93d8;
+  --teal:#26c6da;--autopilot:#00e5ff;
+  --gcp:#4285f4;--aws:#ff9900;--pcf:#00bcd4;--azure:#0078d4;
+  --font:'JetBrains Mono','Fira Code',ui-monospace,monospace;
+}
+html,body{height:100%;background:var(--bg0);color:var(--text);font-family:var(--font);font-size:13px;overflow:hidden;}
+.shell{display:flex;flex-direction:column;height:100vh;}
+
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:0 24px;height:48px;background:var(--bg1);border-bottom:1px solid var(--border);gap:12px;flex-shrink:0;}
+.logo{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:500;}
+.logo-mark{width:24px;height:24px;border:1.5px solid var(--blue);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--blue);}
+.topbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto;}
+.body{display:flex;flex:1;overflow:hidden;}
+.sidebar{width:56px;background:var(--bg1);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:16px 0;gap:8px;flex-shrink:0;}
+.s-icon{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);font-size:15px;transition:all .15s;position:relative;}
+.s-icon:hover,.s-icon.active{background:var(--bg3);color:var(--text);}
+.s-icon.active{border-left:2px solid var(--blue);border-radius:0 8px 8px 0;margin-left:-1px;}
+.s-icon-badge{position:absolute;top:4px;right:4px;background:var(--red);color:#fff;border-radius:8px;padding:0 5px;font-size:9px;min-width:14px;height:14px;display:flex;align-items:center;justify-content:center;font-weight:600;}
+.main{flex:1;overflow-y:auto;display:flex;flex-direction:column;}
+
+/* ── Persona toggle ── */
+.persona-pills{display:flex;gap:0;background:var(--bg2);border:1px solid var(--border);border-radius:6px;overflow:hidden;}
+.persona-pill{font-size:11px;padding:5px 12px;cursor:pointer;color:var(--muted);background:transparent;border:none;border-right:1px solid var(--border);font-family:var(--font);}
+.persona-pill:last-child{border-right:none;}
+.persona-pill.active{background:var(--bg0);color:var(--blue);}
+.persona-pill:hover{color:var(--text);}
+
+/* ── Detail header ── */
+.detail-header{padding:16px 24px 0;border-bottom:1px solid var(--border);flex-shrink:0;}
+.title-row{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;}
+.proj-switcher{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;align-items:center;}
+.proj-btn{font-family:var(--font);font-size:11px;background:var(--bg2);border:1px solid var(--border);border-radius:6px;color:var(--muted);padding:5px 12px;cursor:pointer;display:flex;align-items:center;gap:6px;position:relative;}
+.proj-btn:hover{border-color:var(--blue);color:var(--text);}
+.proj-btn.active{border-color:var(--blue);color:var(--text);background:var(--bg1);}
+.proj-btn.is-default::after{content:'★';position:absolute;top:-6px;right:-4px;color:var(--amber);font-size:11px;}
+.cloud-pip{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+.cloud-pip.gcp{background:var(--gcp);}
+.cloud-pip.gcp.autopilot{background:var(--autopilot);}
+.cloud-pip.aws{background:var(--aws);}
+.cloud-pip.azure{background:var(--azure);}
+.cloud-pip.pcf{background:var(--pcf);}
+.tab-row{display:flex;gap:0;}
+.tab{font-size:12px;padding:8px 18px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;transition:all .15s;white-space:nowrap;}
+.tab:hover{color:var(--text);}
+.tab.active{color:var(--blue);border-bottom-color:var(--blue);}
+.content{flex:1;overflow-y:auto;padding:18px 24px;}
+
+/* ── Banner / notice ── */
+.notice{display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--autopilot);border-radius:6px;padding:8px 14px;margin-bottom:18px;font-size:11px;}
+.notice-dot{width:8px;height:8px;border-radius:50%;background:var(--autopilot);flex-shrink:0;}
+.notice.amber{border-color:var(--amber);}
+.notice.amber .notice-dot{background:var(--amber);}
+.notice.red{border-color:var(--red);}
+.notice.red .notice-dot{background:var(--red);}
+
+/* ── Stat cards ── */
+.summary{display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap;}
+.scard{background:var(--bg1);border:1px solid var(--border);border-radius:8px;padding:12px 16px;flex:1;min-width:105px;}
+.scard-label{font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:5px;}
+.scard-val{font-size:22px;font-weight:500;}
+.scard-val.ok{color:var(--green);}.scard-val.warn{color:var(--amber);}.scard-val.err{color:var(--red);}
+.scard-sub{font-size:10px;color:var(--muted);margin-top:2px;}
+
+/* ── Tables ── */
+.sec-title{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;gap:8px;}
+.sec-title::after{content:'';flex:1;height:1px;background:var(--border);}
+.tbl-wrap{background:var(--bg1);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:20px;}
+table{width:100%;border-collapse:collapse;}
+th{text-align:left;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:10px 14px;border-bottom:1px solid var(--border);font-weight:400;white-space:nowrap;}
+td{padding:10px 14px;border-bottom:1px solid var(--border);vertical-align:middle;white-space:nowrap;}
+tr:last-child td{border-bottom:none;}
+tr:hover td{background:var(--bg2);}
+
+/* ── Badges ── */
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;padding:2px 8px;border-radius:4px;font-weight:500;}
+.b-ok{background:#00e67614;color:var(--green);border:1px solid #00e67630;}
+.b-warn{background:#ffab4014;color:var(--amber);border:1px solid #ffab4030;}
+.b-err{background:#ff525214;color:var(--red);border:1px solid #ff525230;}
+.b-info{background:#40c4ff14;color:var(--blue);border:1px solid #40c4ff30;}
+.b-purple{background:#ce93d814;color:var(--purple);border:1px solid #ce93d830;}
+.b-auto{background:#00e5ff14;color:var(--autopilot);border:1px solid #00e5ff30;}
+.b-muted{background:var(--bg2);color:var(--muted);border:1px solid var(--border);}
+.badge-dot{width:5px;height:5px;border-radius:50%;background:currentColor;}
+.ver-chip{font-size:11px;background:var(--bg2);border:1px solid var(--border2);border-radius:4px;padding:2px 8px;color:var(--purple);}
+.ns-tag{font-size:10px;color:var(--muted);background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:1px 6px;}
+.kind-tag{font-size:9px;color:var(--muted);background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px;}
+.proj-tag{font-size:9px;color:var(--blue);background:#40c4ff10;border:1px solid #40c4ff30;border-radius:3px;padding:1px 5px;}
+.rep-bar-wrap{display:flex;align-items:center;gap:8px;}
+.rep-bar{width:60px;height:6px;background:var(--bg3);border-radius:3px;overflow:hidden;}
+.rep-fill{height:100%;border-radius:3px;}
+.rep-fill.ok{background:var(--green);}.rep-fill.warn{background:var(--amber);}.rep-fill.err{background:var(--red);}
+.rep-text{font-size:11px;color:var(--muted);}
+.rst-mid{color:var(--amber);}.rst-high{color:var(--red);font-weight:600;}
+
+button{font-family:var(--font);font-size:11px;background:var(--bg2);border:1px solid var(--border);color:var(--text);padding:4px 10px;border-radius:4px;cursor:pointer;}
+button:hover{border-color:var(--blue);color:var(--blue);}
+.btn-primary{border-color:var(--blue);color:var(--blue);}
+.btn-set-default{font-size:10px;color:var(--muted);background:transparent;border:1px solid var(--border);}
+.btn-set-default:hover{color:var(--amber);border-color:var(--amber);}
+select,input[type=text]{background:var(--bg1);border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:5px;font-family:var(--font);font-size:12px;outline:none;}
+select:focus,input[type=text]:focus{border-color:var(--blue);}
+.user-pill{display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:4px 12px 4px 6px;font-size:11px;color:var(--muted);cursor:pointer;}
+.avatar{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#40c4ff,#ce93d8);display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;color:#000;}
+
+/* ── Alert toast ── */
+.toast-stack{position:fixed;top:60px;right:20px;display:flex;flex-direction:column;gap:8px;z-index:200;width:320px;max-width:90vw;}
+.toast{background:var(--bg1);border:1px solid var(--border);border-radius:8px;padding:12px 14px;animation:slideIn .25s ease;display:flex;flex-direction:column;gap:6px;}
+.toast.critical{border-left:3px solid var(--red);}
+.toast.warning{border-left:3px solid var(--amber);}
+.toast.info{border-left:3px solid var(--blue);}
+@keyframes slideIn{from{transform:translateX(20px);opacity:0}to{transform:none;opacity:1}}
+.toast-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;}
+.toast-title{font-weight:500;color:var(--text);}
+.toast-close{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:0 4px;}
+.toast-msg{font-size:11px;color:var(--muted);line-height:1.4;}
+.toast-meta{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--muted);margin-top:2px;}
+.crit-text{color:var(--red);}.warn-text{color:var(--amber);}
+
+/* ── Settings drawer ── */
+.drawer-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:300;}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:380px;max-width:95vw;background:var(--bg1);border-left:1px solid var(--border);padding:20px;overflow-y:auto;z-index:301;display:flex;flex-direction:column;gap:16px;animation:slideRight .2s ease;}
+@keyframes slideRight{from{transform:translateX(20px);opacity:0}to{transform:none;opacity:1}}
+.drawer h3{font-size:14px;font-weight:500;margin-bottom:8px;}
+.drawer h4{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:8px;margin-top:8px;}
+.pref-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px;}
+.pref-row:last-child{border-bottom:none;}
+.toggle{position:relative;width:34px;height:18px;background:var(--bg3);border-radius:9px;cursor:pointer;border:1px solid var(--border);}
+.toggle.on{background:var(--blue);border-color:var(--blue);}
+.toggle-knob{position:absolute;top:1px;left:1px;width:14px;height:14px;background:#fff;border-radius:50%;transition:left .15s;}
+.toggle.on .toggle-knob{left:17px;}
+.proj-list{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto;}
+.proj-row{display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--bg2);border:1px solid var(--border);border-radius:6px;font-size:11px;}
+.proj-row.is-default{border-color:var(--amber);background:#ffab4008;}
+
+@keyframes spin{to{transform:rotate(360deg);}}
+.spinner{display:inline-block;width:12px;height:12px;border:1.5px solid var(--border);border-top-color:var(--blue);border-radius:50%;animation:spin .7s linear infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}
+.pulse{width:6px;height:6px;border-radius:50%;background:var(--green);animation:blink 2s ease infinite;display:inline-block;}
+.hidden{display:none!important;}
+::-webkit-scrollbar{width:4px;}::-webkit-scrollbar-track{background:transparent;}::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+.toolbar{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;}
+
+/* ── Log modal ── */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:100;}
+.modal{background:var(--bg1);border:1px solid var(--border);border-radius:8px;width:90vw;max-width:880px;max-height:82vh;display:flex;flex-direction:column;}
+.modal-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);}
+.modal-body{flex:1;overflow-y:auto;padding:12px 16px;background:var(--bg0);font-size:12px;line-height:1.65;}
+.log-line{white-space:pre-wrap;word-break:break-all;}
+.log-ts{color:var(--muted);}.log-err{color:var(--red);}.log-warn{color:var(--amber);}
+.modal-footer{display:flex;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--border);}
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <div class="topbar">
+    <div class="logo"><div class="logo-mark">K8</div> Multi-Cloud Dashboard</div>
+    <div class="topbar-right">
+      <div class="persona-pills">
+        <button class="persona-pill" data-persona="single" onclick="setPersona('single')">Single project</button>
+        <button class="persona-pill" data-persona="all"    onclick="setPersona('all')">All projects (monitoring)</button>
+      </div>
+      <span style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)"><span class="pulse"></span> live</span>
+      <span id="last-upd" style="font-size:11px;color:var(--muted);"></span>
+      <select id="ns-select"><option value="">all namespaces</option></select>
+      <input type="text" id="search-box" placeholder="search…" style="width:140px;"/>
+      <button id="refresh-btn" onclick="fetchAll()">↻ refresh</button>
+      <div class="user-pill" onclick="openSettings()" title="Preferences"><div class="avatar">JD</div><span id="user-label">Settings</span></div>
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="sidebar">
+      <div class="s-icon active" id="nav-dashboard" title="Dashboard">⊞</div>
+      <div class="s-icon" id="nav-alerts" title="Alerts" onclick="openAlertsView()">
+        🔔
+        <span class="s-icon-badge hidden" id="nav-alerts-badge">0</span>
+      </div>
+      <div style="flex:1"></div>
+      <div class="s-icon" id="nav-settings" title="Settings" onclick="openSettings()">⚙</div>
+    </div>
+
+    <div class="main">
+      <div class="detail-header">
+        <div class="title-row" id="title-row"></div>
+        <div class="proj-switcher" id="proj-switcher"></div>
+        <div class="tab-row" id="tab-row"></div>
+      </div>
+      <div class="content" id="content"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast stack -->
+<div class="toast-stack" id="toast-stack"></div>
+
+<!-- Settings drawer -->
+<div class="drawer-overlay hidden" id="drawer-overlay" onclick="closeSettings()"></div>
+<div class="drawer hidden" id="drawer">
+  <h3>⚙ Preferences</h3>
+  <p style="font-size:11px;color:var(--muted);margin-top:-8px;">Saved locally in your browser. No login required.</p>
+
+  <h4>View mode</h4>
+  <div class="pref-row">
+    <span>Default view</span>
+    <select id="pref-persona" onchange="savePref('persona',this.value);applyPersona()">
+      <option value="single">Single project (focused)</option>
+      <option value="all">All projects (monitoring)</option>
+    </select>
+  </div>
+
+  <h4>Default project</h4>
+  <p style="font-size:11px;color:var(--muted);">Click ★ to make this your default project on next visit.</p>
+  <div class="proj-list" id="pref-proj-list"></div>
+
+  <h4>In-app notifications</h4>
+  <div class="pref-row"><span>Show pod restart toasts</span><div class="toggle" id="pref-toasts" onclick="toggleToggle('toasts')"><div class="toggle-knob"></div></div></div>
+  <div class="pref-row"><span>Critical only</span><div class="toggle" id="pref-critical-only" onclick="toggleToggle('critical-only')"><div class="toggle-knob"></div></div></div>
+  <div class="pref-row"><span>Browser notifications</span><div class="toggle" id="pref-browser-notif" onclick="toggleToggle('browser-notif')"><div class="toggle-knob"></div></div></div>
+
+  <h4>Alert summary (server-side)</h4>
+  <div class="pref-row"><span>Teams webhook</span><span class="badge b-muted" id="alert-teams-status">—</span></div>
+  <div class="pref-row"><span>Email recipients</span><span class="badge b-muted" id="alert-email-status">—</span></div>
+  <p style="font-size:11px;color:var(--muted);">Configured by your platform team in <code>projects.yaml</code></p>
+
+  <button onclick="resetPrefs()" style="margin-top:auto;border-color:#ff525244;color:var(--red)">Reset all preferences</button>
+</div>
+
+<!-- Log modal -->
+<div class="overlay hidden" id="log-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <span id="log-title" style="font-size:13px;">Pod logs</span>
+      <button onclick="closeLogModal()">✕ close</button>
+    </div>
+    <div class="modal-body" id="log-body"></div>
+    <div class="modal-footer">
+      <button onclick="copyLogs()">⎘ copy</button>
+      <span id="log-status" style="font-size:11px;color:var(--muted);"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_BASE = window.API_BASE || 'http://localhost:8000';
+
+/* ──────────────────────────────────────────────────────────────────────────
+   localStorage preferences
+   ────────────────────────────────────────────────────────────────────────── */
+const PREFS_KEY = 'k8s-dashboard-prefs-v1';
+const DEFAULT_PREFS = {
+  persona: 'single',          // 'single' or 'all'
+  defaultProject: '',         // project id, or '' to use server default
+  toasts: true,
+  criticalOnly: false,
+  browserNotif: false,
+  lastSeenAlertId: null,
+};
+
+function loadPrefs(){
+  try{
+    const raw=localStorage.getItem(PREFS_KEY);
+    return raw?{...DEFAULT_PREFS,...JSON.parse(raw)}:{...DEFAULT_PREFS};
+  }catch{return{...DEFAULT_PREFS};}
+}
+function savePrefs(){localStorage.setItem(PREFS_KEY,JSON.stringify(PREFS));}
+function savePref(k,v){PREFS[k]=v;savePrefs();}
+function toggleToggle(k){
+  const map={toasts:'toasts','critical-only':'criticalOnly','browser-notif':'browserNotif'};
+  const key=map[k]; PREFS[key]=!PREFS[key]; savePrefs();
+  document.getElementById('pref-'+k).classList.toggle('on',PREFS[key]);
+  if(key==='browserNotif'&&PREFS.browserNotif&&'Notification'in window){Notification.requestPermission();}
+}
+function resetPrefs(){if(confirm('Reset all preferences?')){localStorage.removeItem(PREFS_KEY);location.reload();}}
+
+let PREFS = loadPrefs();
+
+/* ──────────────────────────────────────────────────────────────────────────
+   State
+   ────────────────────────────────────────────────────────────────────────── */
+let PROJECTS = [];
+let activeProj = '';
+let DATA = { workloads:[], releases:[], pods:[], crons:[], cf:[] };
+let ALL_DATA = {};                  // multi-project: { projectId: DATA }
+let activeView = 'workloads';
+let activeNs   = '';
+let searchQ    = '';
+let logLines   = [];
+let alertsCfg  = {};
+let lastSeenAlertId = PREFS.lastSeenAlertId;
+let alertCount = 0;
+
+const persona = () => PREFS.persona;
+const isAllView = () => persona() === 'all';
+
+function currentProj(){ return PROJECTS.find(p=>p.id===activeProj)||{}; }
+function isAutopilot(p=currentProj()){ return p.gke_mode === 'autopilot'; }
+function isCF(p=currentProj()){ return p.pcf_type === 'cf'; }
+
+/* ──────────────────────────────────────────────────────────────────────────
+   API helpers
+   ────────────────────────────────────────────────────────────────────────── */
+async function apiFetch(path){
+  const r = await fetch(`${API_BASE}${path}`);
+  if(!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function apiPost(path){
+  const r = await fetch(`${API_BASE}${path}`,{method:'POST'});
+  if(!r.ok) throw new Error(r.status);
+  return r.json();
+}
+const pp = (id=activeProj) => `project=${id}`;
+const np = () => activeNs ? `&namespace=${activeNs}` : '';
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Boot
+   ────────────────────────────────────────────────────────────────────────── */
+async function boot(){
+  try{ PROJECTS = await apiFetch('/api/projects'); }
+  catch{ PROJECTS = mockProjects(); }
+
+  // Pick active project: user default > server default > first
+  const userDefault = PREFS.defaultProject;
+  if(userDefault && PROJECTS.find(p=>p.id===userDefault)){
+    activeProj = userDefault;
+  } else {
+    activeProj = (PROJECTS.find(p=>p.default)||PROJECTS[0]||{}).id || '';
+  }
+
+  applyPersona();
+  setPersonaUI();
+  renderProjList();
+  await fetchAll();
+  startAlertPoll();
+}
+
+function mockProjects(){return[
+  {id:'gcp-autopilot-prod',display_name:'GCP Prod (Autopilot)',cloud:'gcp',gke_mode:'autopilot',cluster_name:'gke-autopilot-prod',region:'us-central1',default:true},
+  {id:'gcp-standard-dev',  display_name:'GCP Dev (Standard)', cloud:'gcp',gke_mode:'standard', cluster_name:'gke-standard-dev', region:'europe-west1',default:false},
+  {id:'aws-prod',          display_name:'AWS Production',     cloud:'aws',cluster_name:'eks-prod-us-east-1',region:'us-east-1',default:false},
+  {id:'azure-prod',        display_name:'Azure Production',   cloud:'azure',cluster_name:'aks-prod-cluster',region:'eastus',default:false},
+  {id:'azure-staging',     display_name:'Azure Staging',      cloud:'azure',cluster_name:'aks-staging-cluster',region:'westeurope',default:false},
+  {id:'pcf-cf',            display_name:'PCF CF Apps',        cloud:'pcf',pcf_type:'cf',cluster_name:'api.sys.pcf.example.com',region:'on-prem',default:false},
+];}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Fetch — single project OR all (monitoring view)
+   ────────────────────────────────────────────────────────────────────────── */
+async function fetchAll(){
+  const btn = document.getElementById('refresh-btn');
+  btn.textContent = '⌛ …'; btn.disabled = true;
+
+  try{
+    if(isAllView()){
+      // Multi-project: fetch each in parallel
+      const results = await Promise.all(PROJECTS.filter(p=>!isCF(p)).map(async p=>{
+        try{
+          const [workloads,pods,crons] = await Promise.all([
+            apiFetch(`/api/workloads?${pp(p.id)}${np()}`).catch(()=>[]),
+            apiFetch(`/api/pods?${pp(p.id)}${np()}`).catch(()=>[]),
+            apiFetch(`/api/cronjobs?${pp(p.id)}${np()}`).catch(()=>[]),
+          ]);
+          return [p.id, {workloads,pods,crons,releases:[]}];
+        } catch { return [p.id,{workloads:[],pods:[],crons:[],releases:[]}]; }
+      }));
+      ALL_DATA = Object.fromEntries(results);
+      // Aggregate into DATA for the active tab
+      DATA = {
+        workloads: results.flatMap(([id,d])=>d.workloads.map(w=>({...w,_proj:id}))),
+        pods:      results.flatMap(([id,d])=>d.pods.map(p=>({...p,_proj:id}))),
+        crons:     results.flatMap(([id,d])=>d.crons.map(c=>({...c,_proj:id}))),
+        releases:  [],
+        cf:        [],
+      };
+    } else {
+      // Single project
+      if(isCF()){
+        const cf = await apiFetch(`/api/cf/apps?${pp()}`).catch(()=>mockCF());
+        DATA = {workloads:[],releases:[],pods:[],crons:[],cf};
+      } else {
+        const [workloads,releases,pods,crons] = await Promise.all([
+          apiFetch(`/api/workloads?${pp()}${np()}`).catch(()=>mockWorkloads()),
+          apiFetch(`/api/releases?${pp()}${np()}`).catch(()=>mockReleases()),
+          apiFetch(`/api/pods?${pp()}${np()}`).catch(()=>mockPods()),
+          apiFetch(`/api/cronjobs?${pp()}${np()}`).catch(()=>mockCrons()),
+        ]);
+        DATA = {workloads,releases,pods,crons,cf:[]};
+      }
+    }
+  } catch(e){
+    DATA = {workloads:mockWorkloads(),releases:mockReleases(),pods:mockPods(),crons:mockCrons(),cf:mockCF()};
+  }
+
+  populateNs();
+  renderHeader();
+  renderContent();
+  document.getElementById('last-upd').textContent = 'updated '+new Date().toLocaleTimeString();
+  btn.textContent = '↻ refresh'; btn.disabled = false;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Mock data fallbacks
+   ────────────────────────────────────────────────────────────────────────── */
+function mockWorkloads(){return[
+  {kind:'Deployment',name:'api-gateway',namespace:'production',version:'v3.14.2',desired:3,ready:3,available:3,updated:3,health:'healthy',rolling:false,age:'2h ago'},
+  {kind:'Deployment',name:'frontend-app',namespace:'production',version:'v2.9.1',desired:2,ready:2,available:2,updated:2,health:'healthy',rolling:false,age:'14m ago'},
+  {kind:'Deployment',name:'worker-service',namespace:'production',version:'v1.4.5',desired:4,ready:3,available:3,updated:3,health:'degraded',rolling:false,age:'1h ago'},
+];}
+function mockReleases(){return[
+  {name:'api-gateway',chart:'api-gateway-2.1.0',app_version:'v3.14.2',namespace:'production',status:'deployed',revision:12,updated:'2m ago'},
+];}
+function mockPods(){
+  const ap = isAutopilot();
+  return[
+    {name:'api-gateway-5d4b8f-xk9pq',namespace:'production',status:'Running',ready:'2/2',restarts:0,age:'2m',node:ap?'autopilot-managed':'node-1'},
+    {name:'worker-6f8-r9yjk',namespace:'production',status:'Running',ready:'1/1',restarts:4,age:'1h',node:ap?'autopilot-managed':'node-3'},
+  ];
+}
+function mockCrons(){return[
+  {name:'db-backup',namespace:'production',schedule:'0 2 * * *',last_run:'6h ago',last_status:'Succeeded',duration:'3m 12s',active:0},
+];}
+function mockCF(){return[{name:'payment-service',state:'STARTED',guid:'a'}];}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Persona switching
+   ────────────────────────────────────────────────────────────────────────── */
+function setPersonaUI(){
+  document.querySelectorAll('.persona-pill').forEach(b=>b.classList.toggle('active', b.dataset.persona===persona()));
+  document.getElementById('pref-persona').value = persona();
+  document.getElementById('pref-toasts').classList.toggle('on',PREFS.toasts);
+  document.getElementById('pref-critical-only').classList.toggle('on',PREFS.criticalOnly);
+  document.getElementById('pref-browser-notif').classList.toggle('on',PREFS.browserNotif);
+}
+function setPersona(v){
+  PREFS.persona = v; savePrefs(); setPersonaUI();
+  applyPersona();
+  fetchAll();
+}
+function applyPersona(){
+  // In monitoring view, hide single-project switcher buttons (replaced with "All clusters")
+  // In single view, show normal switcher
+  const ns = document.getElementById('ns-select');
+  ns.style.display = isAllView() ? 'none' : '';
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Render header — title, project switcher, tab row
+   ────────────────────────────────────────────────────────────────────────── */
+function renderHeader(){
+  const tr = document.getElementById('title-row');
+  if(isAllView()){
+    const total = PROJECTS.filter(p=>!isCF(p)).length;
+    tr.innerHTML = `
+      <span style="font-size:15px;font-weight:500;">All Projects · Monitoring View</span>
+      <span class="badge b-info">${total} clusters</span>
+      <span style="font-size:11px;color:var(--muted);">Aggregate view across every project</span>
+    `;
+    document.getElementById('proj-switcher').innerHTML =
+      `<span style="font-size:11px;color:var(--muted)">Showing all clusters →</span>` +
+      PROJECTS.map(p=>{
+        const c = p.cloud||'gcp';
+        const auto = p.gke_mode==='autopilot';
+        return `<span class="proj-btn" style="cursor:default"><span class="cloud-pip ${c}${auto?' autopilot':''}"></span>${p.display_name}</span>`;
+      }).join('');
+  } else {
+    const proj = currentProj();
+    const auto = proj.gke_mode==='autopilot';
+    const cb = auto?`<span class="badge b-auto">GKE Autopilot</span>`
+              :proj.cloud==='aws'?`<span class="badge" style="background:#ff990014;color:var(--aws);border:1px solid #ff990030">AWS EKS</span>`
+              :proj.cloud==='azure'?`<span class="badge" style="background:#0078d414;color:var(--azure);border:1px solid #0078d430">Azure AKS</span>`
+              :proj.cloud==='pcf'?`<span class="badge" style="background:#00bcd414;color:var(--pcf);border:1px solid #00bcd430">PCF</span>`
+              :`<span class="badge" style="background:#4285f414;color:var(--gcp);border:1px solid #4285f430">GKE Standard</span>`;
+    tr.innerHTML = `
+      <span style="font-size:15px;font-weight:500;">${proj.display_name||activeProj}</span>
+      ${cb}
+      <span style="font-size:11px;color:var(--muted);">${proj.cluster_name||''} · ${proj.region||''}</span>
+      <button class="btn-set-default" onclick="setDefaultProject('${activeProj}')" title="Make this my default">
+        ${PREFS.defaultProject===activeProj?'★ default':'☆ set as default'}
+      </button>
+    `;
+    document.getElementById('proj-switcher').innerHTML = PROJECTS.map(p=>{
+      const c = p.cloud||'gcp';
+      const auto = p.gke_mode==='autopilot';
+      const isDef = PREFS.defaultProject===p.id;
+      return `<button class="proj-btn${p.id===activeProj?' active':''}${isDef?' is-default':''}" onclick="switchProj('${p.id}')">
+        <span class="cloud-pip ${c}${auto?' autopilot':''}"></span>
+        ${p.display_name}
+        ${auto?`<span style="font-size:9px;color:var(--autopilot)">autopilot</span>`:''}
+      </button>`;
+    }).join('');
+  }
+
+  buildTabRow();
+}
+
+function buildTabRow(){
+  const proj = currentProj();
+  const tabs = (!isAllView() && isCF(proj))
+    ? [{id:'cf',label:'CF Apps'}]
+    : isAllView()
+      ? [{id:'workloads',label:'All Workloads'},{id:'pods',label:'All Pods'},{id:'crons',label:'All CronJobs'}]
+      : [{id:'workloads',label:'Workloads'},{id:'helm',label:'Helm Releases'},{id:'pods',label:'Pods'},{id:'crons',label:'CronJobs'}];
+  document.getElementById('tab-row').innerHTML = tabs.map(t=>
+    `<div class="tab${t.id===activeView?' active':''}" onclick="setTab('${t.id}',this)">${t.label}</div>`
+  ).join('');
+  if(isCF(proj)&&!isAllView()&&activeView!=='cf')activeView='cf';
+  if((!isCF(proj)||isAllView())&&activeView==='cf')activeView='workloads';
+}
+
+function setDefaultProject(id){
+  PREFS.defaultProject = (PREFS.defaultProject===id) ? '' : id;
+  savePrefs();
+  renderHeader();
+  renderProjList();
+}
+
+function setTab(v,el){
+  activeView = v;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  renderContent();
+}
+function switchProj(id){
+  activeProj = id; activeNs = '';
+  document.getElementById('ns-select').value = '';
+  activeView = isCF()?'cf':'workloads';
+  fetchAll();
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Render content
+   ────────────────────────────────────────────────────────────────────────── */
+function badge(s){
+  if(!s)return'';const sl=s.toLowerCase();
+  if(['deployed','running','succeeded','healthy','started'].includes(sl))return`<span class="badge b-ok"><span class="badge-dot"></span>${s}</span>`;
+  if(['pending','pending-upgrade','degraded','stopped'].includes(sl))return`<span class="badge b-warn"><span class="badge-dot"></span>${s}</span>`;
+  if(['failed','unavailable','crashloopbackoff','error'].includes(sl))return`<span class="badge b-err"><span class="badge-dot"></span>${s}</span>`;
+  return`<span class="badge b-muted">${s}</span>`;
+}
+function replicaBar(ready,desired){
+  const pct=desired>0?Math.round((ready/desired)*100):0;
+  const cls=pct===100?'ok':pct>0?'warn':'err';
+  return`<div class="rep-bar-wrap"><div class="rep-bar"><div class="rep-fill ${cls}" style="width:${pct}%"></div></div><span class="rep-text">${ready}/${desired}</span></div>`;
+}
+function rst(n){if(n>=5)return`<span class="rst-high">↑${n}</span>`;if(n>=2)return`<span class="rst-mid">${n}</span>`;return n===0?'—':String(n);}
+function filt(arr,nsF='namespace'){return arr.filter(r=>(!activeNs||r[nsF]===activeNs)&&(!searchQ||r.name?.toLowerCase().includes(searchQ)));}
+function projTag(id){
+  const p = PROJECTS.find(x=>x.id===id);
+  return p ? `<span class="proj-tag">${p.display_name}</span>` : '';
+}
+
+function renderContent(){
+  const div = document.getElementById('content');
+  if(activeView==='workloads')   div.innerHTML = renderWorkloads();
+  else if(activeView==='helm')   div.innerHTML = renderHelm();
+  else if(activeView==='pods')   div.innerHTML = renderPods();
+  else if(activeView==='crons')  div.innerHTML = renderCrons();
+  else if(activeView==='cf')     div.innerHTML = renderCF();
+}
+
+function renderWorkloads(){
+  const rows = filt(DATA.workloads);
+  const auto = !isAllView() && isAutopilot();
+  const healthy  = rows.filter(w=>w.health==='healthy').length;
+  const degraded = rows.filter(w=>w.health!=='healthy').length;
+  const totalReady   = rows.reduce((a,w)=>a+(w.ready||0),0);
+  const totalDesired = rows.reduce((a,w)=>a+(w.desired||0),0);
+
+  const banner = isAllView() ? `
+    <div class="notice">
+      <span class="notice-dot"></span>
+      <span style="color:var(--blue);font-weight:500">Monitoring view</span>
+      <span style="color:var(--muted)">—</span>
+      <span>Aggregating workloads across ${PROJECTS.filter(p=>!isCF(p)).length} clusters. Restart alerts active.</span>
+    </div>` : auto ? `
+    <div class="notice">
+      <span class="notice-dot"></span>
+      <span style="color:var(--autopilot);font-weight:500">GKE Autopilot</span>
+      <span style="color:var(--muted)">—</span>
+      <span>Nodes are managed by Google. Scale freely.</span>
+    </div>` : '';
+
+  const summary = `<div class="summary">
+    <div class="scard"><div class="scard-label">Workloads</div><div class="scard-val">${rows.length}</div></div>
+    <div class="scard"><div class="scard-label">Healthy</div><div class="scard-val ok">${healthy}</div></div>
+    <div class="scard"><div class="scard-label">Degraded</div><div class="scard-val ${degraded>0?'warn':'ok'}">${degraded}</div></div>
+    <div class="scard"><div class="scard-label">Replicas</div><div class="scard-val ${totalReady<totalDesired?'warn':'ok'}">${totalReady}/${totalDesired}</div></div>
+  </div>`;
+
+  const trows = rows.map(w=>`<tr>
+    ${isAllView()?`<td>${projTag(w._proj)}</td>`:''}
+    <td><span class="kind-tag">${w.kind}</span></td>
+    <td style="font-weight:500;color:var(--text)">${w.name}</td>
+    <td><span class="ver-chip">${w.version}</span></td>
+    <td><span class="ns-tag">${w.namespace}</span></td>
+    <td>${badge(w.health)}</td>
+    <td>${replicaBar(w.ready,w.desired)}</td>
+    <td class="muted" style="font-size:11px">${w.age}</td>
+    <td><button onclick="restartDeploy('${w._proj||activeProj}','${w.namespace}','${w.name}')">↺ restart</button></td>
+  </tr>`).join('');
+
+  return banner + summary + `
+    <div class="sec-title">Deployments &amp; StatefulSets</div>
+    <div class="tbl-wrap"><table>
+      <thead><tr>
+        ${isAllView()?'<th>Project</th>':''}
+        <th>Kind</th><th>Name</th><th>Version</th><th>Namespace</th>
+        <th>Health</th><th>Replicas</th><th>Age</th><th>Actions</th>
+      </tr></thead>
+      <tbody>${trows||`<tr><td colspan="${isAllView()?9:8}" style="text-align:center;color:var(--muted);padding:24px">no workloads</td></tr>`}</tbody>
+    </table></div>`;
+}
+
+function renderHelm(){
+  const rows = filt(DATA.releases);
+  const ok = DATA.releases.filter(r=>r.status==='deployed').length;
+  const trows = rows.map(r=>`<tr>
+    <td style="font-weight:500">${r.name}</td>
+    <td><span class="ver-chip">${r.app_version||'—'}</span></td>
+    <td class="muted" style="font-size:11px">${r.chart||'—'}</td>
+    <td><span class="ns-tag">${r.namespace}</span></td>
+    <td>${badge(r.status)}</td>
+    <td class="muted">${r.revision||'—'}</td>
+    <td class="muted" style="font-size:11px">${r.updated||'—'}</td>
+    <td><button onclick="restartDeploy('${activeProj}','${r.namespace}','${r.name}')">↺ restart</button></td>
+  </tr>`).join('');
+  return `<div class="summary">
+    <div class="scard"><div class="scard-label">Releases</div><div class="scard-val">${DATA.releases.length}</div></div>
+    <div class="scard"><div class="scard-label">Deployed ok</div><div class="scard-val ok">${ok}</div></div>
+    <div class="scard"><div class="scard-label">Issues</div><div class="scard-val ${DATA.releases.length-ok>0?'warn':'ok'}">${DATA.releases.length-ok}</div></div>
+  </div>
+  <div class="sec-title">Helm Releases</div>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Release</th><th>Version</th><th>Chart</th><th>Namespace</th><th>Status</th><th>Rev</th><th>Updated</th><th>Actions</th></tr></thead>
+    <tbody>${trows||'<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px">no releases</td></tr>'}</tbody>
+  </table></div>`;
+}
+
+function renderPods(){
+  const rows = filt(DATA.pods);
+  const auto = !isAllView() && isAutopilot();
+  const running = rows.filter(p=>p.status==='Running').length;
+  const totalRst = rows.reduce((a,p)=>a+(p.restarts||0),0);
+  const highRst  = rows.filter(p=>p.restarts>=3).length;
+
+  const trows = rows.map(p=>{
+    const rc = p.restarts>=5?'rst-high':p.restarts>=2?'rst-mid':'';
+    const proj = PROJECTS.find(x=>x.id===(p._proj||activeProj));
+    const ap = proj?.gke_mode==='autopilot';
+    return`<tr>
+      ${isAllView()?`<td>${projTag(p._proj)}</td>`:''}
+      <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;font-size:11px">${p.name}</td>
+      <td><span class="ns-tag">${p.namespace}</span></td>
+      <td>${badge(p.status)}</td>
+      <td class="muted">${p.ready}</td>
+      <td class="${rc}">${rst(p.restarts)}</td>
+      <td class="muted" style="font-size:11px">${p.age}</td>
+      ${(auto||ap)?`<td><span class="badge b-auto" style="font-size:9px">autopilot</span></td>`:`<td class="muted" style="font-size:11px;max-width:130px;overflow:hidden;text-overflow:ellipsis">${p.node}</td>`}
+      <td><button onclick="openLogs('${p._proj||activeProj}','${p.namespace}','${p.name}')">⎙ logs</button></td>
+    </tr>`;
+  }).join('');
+
+  return `<div class="summary">
+    <div class="scard"><div class="scard-label">Total pods</div><div class="scard-val">${rows.length}</div></div>
+    <div class="scard"><div class="scard-label">Running</div><div class="scard-val ok">${running}</div></div>
+    <div class="scard"><div class="scard-label">Not ready</div><div class="scard-val ${rows.length-running>0?'warn':'ok'}">${rows.length-running}</div></div>
+    <div class="scard"><div class="scard-label">Restarts</div><div class="scard-val ${totalRst>0?'warn':'ok'}">${totalRst}</div></div>
+    <div class="scard"><div class="scard-label">Hot pods (3+)</div><div class="scard-val ${highRst>0?'err':'ok'}">${highRst}</div></div>
+  </div>
+  <div class="sec-title">Pods</div>
+  <div class="tbl-wrap"><table>
+    <thead><tr>${isAllView()?'<th>Project</th>':''}<th>Pod</th><th>Namespace</th><th>Status</th><th>Ready</th><th>Restarts</th><th>Age</th><th>Node</th><th>Actions</th></tr></thead>
+    <tbody>${trows||`<tr><td colspan="${isAllView()?9:8}" style="text-align:center;color:var(--muted);padding:24px">no pods</td></tr>`}</tbody>
+  </table></div>`;
+}
+
+function renderCrons(){
+  const rows = filt(DATA.crons);
+  const ok = rows.filter(c=>c.last_status==='Succeeded').length;
+  const fail = rows.filter(c=>c.last_status==='Failed').length;
+  const trows = rows.map(c=>`<tr>
+    ${isAllView()?`<td>${projTag(c._proj)}</td>`:''}
+    <td style="font-weight:500">${c.name}</td>
+    <td><span class="ns-tag">${c.namespace}</span></td>
+    <td class="muted" style="font-size:11px">${c.schedule}</td>
+    <td class="muted">${c.last_run||'—'}</td>
+    <td>${badge(c.last_status)}</td>
+    <td class="muted">${c.duration||'—'}</td>
+    <td>${c.active>0?`<span class="badge b-info">${c.active}</span>`:'<span class="muted">—</span>'}</td>
+    <td><button onclick="triggerCron('${c._proj||activeProj}','${c.namespace}','${c.name}')">▶ run</button></td>
+  </tr>`).join('');
+  return `<div class="summary">
+    <div class="scard"><div class="scard-label">CronJobs</div><div class="scard-val">${rows.length}</div></div>
+    <div class="scard"><div class="scard-label">Last ok</div><div class="scard-val ok">${ok}</div></div>
+    <div class="scard"><div class="scard-label">Last failed</div><div class="scard-val ${fail>0?'err':'ok'}">${fail}</div></div>
+  </div>
+  <div class="sec-title">CronJobs</div>
+  <div class="tbl-wrap"><table>
+    <thead><tr>${isAllView()?'<th>Project</th>':''}<th>Job</th><th>Namespace</th><th>Schedule</th><th>Last Run</th><th>Status</th><th>Duration</th><th>Active</th><th>Actions</th></tr></thead>
+    <tbody>${trows||`<tr><td colspan="${isAllView()?9:8}" style="text-align:center;color:var(--muted);padding:24px">no cronjobs</td></tr>`}</tbody>
+  </table></div>`;
+}
+
+function renderCF(){
+  const rows = DATA.cf.filter(a=>!searchQ||a.name?.toLowerCase().includes(searchQ));
+  const proj = currentProj();
+  return`<div class="summary">
+    <div class="scard"><div class="scard-label">CF Apps</div><div class="scard-val">${rows.length}</div></div>
+    <div class="scard"><div class="scard-label">Started</div><div class="scard-val ok">${rows.filter(a=>a.state==='STARTED').length}</div></div>
+    <div class="scard"><div class="scard-label">Stopped</div><div class="scard-val warn">${rows.filter(a=>a.state==='STOPPED').length}</div></div>
+  </div>
+  <div class="sec-title">CF Apps — ${proj.cf_org||''}/${proj.cf_space||''}</div>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>App</th><th>State</th><th>Updated</th></tr></thead>
+    <tbody>${rows.map(a=>`<tr><td>${a.name}</td><td>${badge(a.state)}</td><td class="muted">${a.updated_at?new Date(a.updated_at).toLocaleDateString():'—'}</td></tr>`).join('')||'<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:24px">no apps</td></tr>'}</tbody>
+  </table></div>`;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Alerts polling + toasts
+   ────────────────────────────────────────────────────────────────────────── */
+function startAlertPoll(){
+  pollAlerts();
+  setInterval(pollAlerts, 20000);
+}
+
+async function pollAlerts(){
+  try{
+    const sinceQ = lastSeenAlertId ? `?since=${encodeURIComponent(lastSeenAlertId)}` : '';
+    const data = await apiFetch(`/api/alerts${sinceQ}`);
+    alertsCfg = data.config || {};
+    updateAlertConfigUI();
+
+    const newAlerts = data.alerts || [];
+    if(newAlerts.length){
+      lastSeenAlertId = newAlerts[0].id;
+      PREFS.lastSeenAlertId = lastSeenAlertId; savePrefs();
+
+      // Filter by persona — single-project users only get alerts for their project (if matches)
+      // Monitoring (all) view gets all alerts
+      const visible = newAlerts.filter(a => isAllView() || a.project===activeProj);
+
+      visible.forEach(a => {
+        if(PREFS.criticalOnly && a.severity!=='critical') return;
+        if(PREFS.toasts) showToast(a);
+        if(PREFS.browserNotif) showBrowserNotif(a);
+      });
+
+      alertCount += visible.length;
+      const badge = document.getElementById('nav-alerts-badge');
+      if(alertCount>0){ badge.textContent = String(alertCount); badge.classList.remove('hidden'); }
+    }
+  } catch(e){
+    // backend unreachable — generate occasional mock alerts in mock mode
+    if(Math.random() < 0.15){
+      const proj = PROJECTS[Math.floor(Math.random()*PROJECTS.length)];
+      if(proj && !isCF(proj) && PREFS.toasts){
+        const visible = isAllView() || proj.id===activeProj;
+        if(visible){
+          showToast({
+            id:'mock-'+Date.now(), severity:'warning',
+            title:'Pod restart detected',
+            message:'(mock) worker-6f8-r9yjk restarted in production',
+            project:proj.id, namespace:'production',
+            pod:'worker-6f8-r9yjk', restarts:5, delta:1,
+            timestamp:new Date().toISOString(),
+          });
+        }
+      }
+    }
+  }
+}
+
+function showToast(a){
+  const stack = document.getElementById('toast-stack');
+  const el = document.createElement('div');
+  el.className = `toast ${a.severity}`;
+  const proj = PROJECTS.find(p=>p.id===a.project);
+  el.innerHTML = `
+    <div class="toast-head">
+      <span class="toast-title">${a.severity==='critical'?'⚠':'⚡'} ${a.title}</span>
+      <button class="toast-close" onclick="this.parentElement.parentElement.remove()">✕</button>
+    </div>
+    <div class="toast-msg">${a.message}</div>
+    <div class="toast-meta">
+      <span class="${a.severity==='critical'?'crit-text':'warn-text'}">${a.restarts} restarts (+${a.delta})</span>
+      <span>·</span>
+      <span>${proj?proj.display_name:a.project}</span>
+      <span>·</span>
+      <span>${new Date(a.timestamp).toLocaleTimeString()}</span>
+    </div>`;
+  stack.prepend(el);
+  setTimeout(()=>el.remove(), 12000);
+
+  // Limit visible toasts
+  while(stack.children.length > 4) stack.removeChild(stack.lastChild);
+}
+
+function showBrowserNotif(a){
+  if(!('Notification' in window) || Notification.permission!=='granted') return;
+  new Notification(a.title, {
+    body: `${a.message}\n${a.restarts} restarts in ${a.namespace}`,
+    icon: '/favicon.ico',
+    tag: a.id,
+  });
+}
+
+function updateAlertConfigUI(){
+  const t = document.getElementById('alert-teams-status');
+  const e = document.getElementById('alert-email-status');
+  if(alertsCfg.teams_configured){ t.textContent='configured'; t.className='badge b-ok'; }
+  else { t.textContent='not configured'; t.className='badge b-muted'; }
+  if(alertsCfg.email_configured){ e.textContent='configured'; e.className='badge b-ok'; }
+  else { e.textContent='not configured'; e.className='badge b-muted'; }
+}
+
+function openAlertsView(){
+  alertCount = 0;
+  document.getElementById('nav-alerts-badge').classList.add('hidden');
+  // For now, just open settings to show alert config — could be extended to a full alert log view
+  openSettings();
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Settings drawer
+   ────────────────────────────────────────────────────────────────────────── */
+function openSettings(){
+  document.getElementById('drawer').classList.remove('hidden');
+  document.getElementById('drawer-overlay').classList.remove('hidden');
+  setPersonaUI();
+  renderProjList();
+}
+function closeSettings(){
+  document.getElementById('drawer').classList.add('hidden');
+  document.getElementById('drawer-overlay').classList.add('hidden');
+}
+function renderProjList(){
+  const list = document.getElementById('pref-proj-list');
+  list.innerHTML = PROJECTS.map(p=>{
+    const isDef = PREFS.defaultProject===p.id;
+    return `<div class="proj-row${isDef?' is-default':''}">
+      <span class="cloud-pip ${p.cloud}${p.gke_mode==='autopilot'?' autopilot':''}"></span>
+      <span style="flex:1">${p.display_name}</span>
+      <button class="btn-set-default" onclick="setDefaultProject('${p.id}');renderProjList()">${isDef?'★ default':'☆ set'}</button>
+    </div>`;
+  }).join('');
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Actions
+   ────────────────────────────────────────────────────────────────────────── */
+async function restartDeploy(proj,ns,name){
+  if(!confirm(`Rolling restart: ${name} (${proj})?`))return;
+  try{const r=await apiPost(`/api/deployments/${ns}/${name}/restart?project=${proj}`);alert(`✓ ${r.message}`);}
+  catch(e){alert(`Error: ${e.message}`);}
+}
+async function triggerCron(proj,ns,name){
+  if(!confirm(`Run CronJob ${name} manually (${proj})?`))return;
+  try{const r=await apiPost(`/api/cronjobs/${ns}/${name}/trigger?project=${proj}`);alert(`✓ ${r.message}`);setTimeout(fetchAll,1500);}
+  catch(e){alert(`Error: ${e.message}`);}
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Logs modal
+   ────────────────────────────────────────────────────────────────────────── */
+async function openLogs(proj,ns,pod){
+  document.getElementById('log-modal').classList.remove('hidden');
+  document.getElementById('log-title').textContent = `⎙ ${pod}`;
+  document.getElementById('log-body').innerHTML = '<span class="spinner"></span>';
+  logLines = [];
+  try{
+    const d = await apiFetch(`/api/pods/${ns}/${pod}/logs?project=${proj}&tail_lines=300`);
+    logLines = d.logs||[];
+  }catch{
+    logLines = Array.from({length:30},(_,i)=>{
+      const t=new Date(Date.now()-(30-i)*4000).toISOString();
+      const m=['INFO  GET /health 200 3ms','WARN  Slow DB 340ms','ERROR Redis timeout','INFO  Reconnected'][i%4];
+      return `${t}  ${m}`;
+    });
+    document.getElementById('log-status').textContent = '(mock)';
+  }
+  document.getElementById('log-body').innerHTML = logLines.map(l=>{
+    const cls = /error|fatal/i.test(l)?'log-err':/warn/i.test(l)?'log-warn':'';
+    const m = l.match(/^(\S+)\s+(.*)/s);
+    return m?`<div class="log-line"><span class="log-ts">${m[1]}  </span><span class="${cls}">${m[2]}</span></div>`:`<div class="log-line ${cls}">${l}</div>`;
+  }).join('');
+  const b = document.getElementById('log-body'); b.scrollTop=b.scrollHeight;
+}
+function closeLogModal(){document.getElementById('log-modal').classList.add('hidden');}
+function copyLogs(){
+  navigator.clipboard.writeText(logLines.join('\n')).then(()=>{
+    document.getElementById('log-status').textContent='✓ copied';
+    setTimeout(()=>{document.getElementById('log-status').textContent='';},2000);
+  });
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Filters
+   ────────────────────────────────────────────────────────────────────────── */
+function populateNs(){
+  const ns = [...new Set([...DATA.workloads,...DATA.pods,...DATA.crons,...DATA.releases].map(r=>r.namespace).filter(Boolean))].sort();
+  const sel = document.getElementById('ns-select');
+  const cur = sel.value;
+  sel.innerHTML = `<option value="">all namespaces</option>` +
+    ns.map(n=>`<option value="${n}"${n===cur?' selected':''}>${n}</option>`).join('');
+}
+document.getElementById('ns-select').addEventListener('change', function(){activeNs=this.value;renderContent();});
+document.getElementById('search-box').addEventListener('input', function(){searchQ=this.value.toLowerCase();renderContent();});
+
+/* ── Boot ── */
+boot();
+setInterval(fetchAll, 30000);
+</script>
+</body>
+</html>

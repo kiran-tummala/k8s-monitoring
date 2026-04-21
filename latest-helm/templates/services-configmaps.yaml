@@ -1,0 +1,118 @@
+{{/* ── ServiceAccount ── */}}
+{{- if .Values.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.serviceAccount.name }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "k8s-helm-dashboard.labels" . | nindent 4 }}
+  annotations: {{- toYaml .Values.serviceAccount.annotations | nindent 4 }}
+---
+{{- end }}
+
+{{/* ── Backend Service ── */}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "k8s-helm-dashboard.fullname" . }}-api
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "k8s-helm-dashboard.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector: {{- include "k8s-helm-dashboard.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: api
+      port: {{ .Values.service.port }}
+      targetPort: api
+---
+
+{{/* ── Frontend Service ── */}}
+{{- if .Values.frontend.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "k8s-helm-dashboard.fullname" . }}-frontend
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "k8s-helm-dashboard.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector: {{- include "k8s-helm-dashboard.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+{{- end }}
+
+{{/* ── Ingress ── */}}
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "k8s-helm-dashboard.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "k8s-helm-dashboard.labels" . | nindent 4 }}
+  annotations: {{- toYaml .Values.ingress.annotations | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if .Values.ingress.tls }}
+  tls: {{- toYaml .Values.ingress.tls | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .Values.ingress.hosts }}
+    - host: {{ .host }}
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "k8s-helm-dashboard.fullname" $ }}-api
+                port: { name: api }
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "k8s-helm-dashboard.fullname" $ }}-frontend
+                port: { name: http }
+    {{- end }}
+---
+{{- end }}
+
+{{/* ── nginx ConfigMap ── */}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "k8s-helm-dashboard.fullname" . }}-nginx
+  namespace: {{ .Release.Namespace }}
+data:
+  default.conf: |
+    server {
+        listen 80;
+        root /usr/share/nginx/html;
+        index index.html;
+        location / { try_files $uri /index.html; }
+        location /api/ {
+            proxy_pass http://{{ include "k8s-helm-dashboard.fullname" . }}-api:{{ .Values.service.port }}/api/;
+            proxy_set_header Host $host;
+            proxy_read_timeout 120s;
+        }
+    }
+---
+
+{{/* ── projects.yaml ConfigMap ── */}}
+{{/* Edit .Values.projects in values.yaml to add new GCP projects. */}}
+{{/* After adding a project, run: helm upgrade <release> ./helm -n <ns> */}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "k8s-helm-dashboard.fullname" . }}-projects
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "k8s-helm-dashboard.labels" . | nindent 4 }}
+  annotations:
+    # To add a new project: edit values.yaml -> projects section, then helm upgrade.
+    # No image rebuild needed — the backend re-reads this file on startup.
+    helm.sh/hook-weight: "-5"
+data:
+  projects.yaml: |
+    {{ .Values.projects | nindent 4 }}

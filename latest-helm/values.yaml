@@ -1,0 +1,136 @@
+# ─── Multi-Cloud Dashboard — Helm values ─────────────────────────────────────
+
+replicaCount: 1
+
+image:
+  repository: gcr.io/YOUR_PROJECT/k8s-multicloud-dashboard
+  tag: "3.0.0"
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  create: true
+  name: "k8s-dashboard"
+  annotations:
+    # GCP Workload Identity (only needed if the dashboard itself runs on GKE)
+    iam.gke.io/gcp-service-account: "k8s-dashboard@YOUR_PROJECT.iam.gserviceaccount.com"
+    # AWS IRSA (if running on EKS)
+    # eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/k8s-dashboard-role
+
+rbac:
+  create: true
+  clusterWide: true
+
+service:
+  type: ClusterIP
+  port: 8000
+
+# ─── DNS — point your A record here after deploy ──────────────────────────────
+# External DNS:  dashboard.yourcompany.com   → <ingress LoadBalancer IP>
+# Internal DNS:  dashboard.internal          → <ingress LoadBalancer IP>
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    # Uncomment to add SSO (oauth2-proxy):
+    # nginx.ingress.kubernetes.io/auth-url: "https://oauth.yourcompany.com/oauth2/auth"
+    # nginx.ingress.kubernetes.io/auth-signin: "https://oauth.yourcompany.com/oauth2/start"
+  hosts:
+    - host: dashboard.yourcompany.com      # ← change this
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: k8s-dashboard-tls
+      hosts:
+        - dashboard.yourcompany.com
+
+frontend:
+  enabled: true
+  image:
+    repository: nginx
+    tag: "1.25-alpine"
+  port: 80
+  apiBase: "https://dashboard.yourcompany.com"  # ← must match ingress host
+
+# ─── Multi-Cloud projects config ──────────────────────────────────────────────
+# This is mounted as /app/projects.yaml inside the backend container.
+# To add a new cloud/cluster: edit here and run `helm upgrade`.
+# No Docker rebuild needed.
+
+projects: |
+  projects:
+    - id: gcp-prod
+      display_name: "GCP Production"
+      cloud: gcp
+      region: us-central1
+      cluster_name: gke-prod-cluster
+      gcp_project: your-gcp-prod-project
+      auth:
+        method: workload_identity
+      default: true
+
+    - id: aws-prod
+      display_name: "AWS Production"
+      cloud: aws
+      region: us-east-1
+      cluster_name: eks-prod-cluster
+      aws_account_id: "123456789012"
+      auth:
+        method: irsa
+        role_arn: arn:aws:iam::123456789012:role/k8s-dashboard-role
+
+    - id: pcf-prod
+      display_name: "PCF / TKG"
+      cloud: pcf
+      pcf_type: tkg
+      cluster_name: tkg-prod-cluster
+      auth:
+        method: uaa_kubeconfig
+        kubeconfig_context: tkg-prod-cluster
+
+    - id: pcf-cf
+      display_name: "PCF / CF Apps"
+      cloud: pcf
+      pcf_type: cf
+      cf_api_endpoint: https://api.sys.yourpcf.example.com
+      cf_org: my-org
+      cf_space: production
+      auth:
+        method: cf_client_credentials
+        cf_client_id: k8s-dashboard-client
+        cf_client_secret_env: CF_CLIENT_SECRET
+
+    # ─── Add more clouds here ─────────────────────────────────────────────
+    # - id: aws-eu
+    #   display_name: "AWS EU"
+    #   cloud: aws
+    #   region: eu-west-1
+    #   cluster_name: eks-eu-cluster
+    #   aws_account_id: "111122223333"
+    #   auth:
+    #     method: irsa
+    #     role_arn: arn:aws:iam::111122223333:role/k8s-dashboard-role
+
+# Environment variables injected into the backend pod
+env:
+  CF_CLIENT_SECRET: ""   # set via --set env.CF_CLIENT_SECRET=xxx or a K8s Secret
+
+resources:
+  backend:
+    requests: {cpu: 150m, memory: 192Mi}
+    limits:   {cpu: 600m, memory: 384Mi}
+  frontend:
+    requests: {cpu: 50m,  memory: 64Mi}
+    limits:   {cpu: 200m, memory: 128Mi}
+
+corsOrigins: "https://dashboard.yourcompany.com"
+livenessProbe:  {path: /api/health, initialDelaySeconds: 15, periodSeconds: 30}
+readinessProbe: {path: /api/health, initialDelaySeconds: 8,  periodSeconds: 10}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
